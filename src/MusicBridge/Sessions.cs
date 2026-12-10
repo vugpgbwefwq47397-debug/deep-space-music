@@ -12,7 +12,8 @@ public sealed class Sessions : IDisposable {
     List<LyricLine> lines=[];
     List<LyricLine>? rawLines;
     readonly NetEaseTimeline netease=new();
-    readonly KugouTimeline kugou=new();
+    readonly PlayerAccessibilityTimeline kugou=new("kugou");
+    readonly PlayerAccessibilityTimeline qq=new("qq");
     readonly ConnectionPolicy connection=new();
     public string Platform="";
     public bool AutoReconnect {get=>connection.AutoReconnect;set=>connection.Configure(value);}
@@ -39,15 +40,40 @@ public sealed class Sessions : IDisposable {
         try {return await ReadCore(token);} finally {readGate.Release();}
     }
     async Task<Snapshot> ReadCore(CancellationToken token) {
-        int version=revision;
         if(Platform=="local") {var local=Local.Read(WantConnection,Offset);local.connectionEnabled=ConnectionEnabled;local.autoReconnect=AutoReconnect;return local;}
-        var s=new Snapshot {platform=Platform, autoReconnect=AutoReconnect,connectionEnabled=ConnectionEnabled,offsetMs=Offset,bridgeVersion="0.2.7"};
+        var s=ConnectionState();
+        if(!MusicPlatforms.IsSupported(Platform))return s;
+        using var sample=CancellationTokenSource.CreateLinkedTokenSource(token);
+        sample.CancelAfter(1200);
+        try {return await ReadMedia(s,sample.Token);}
+        catch(OperationCanceledException) when(!token.IsCancellationRequested) {
+            s.connected=false;
+            s.error="本地桥接已连接。音乐客户端读取超时，正在等待系统媒体会话。";
+            return s;
+        } catch(System.Runtime.InteropServices.COMException) {
+            target=null;manager=null;
+            s.connected=false;
+            s.error="本地桥接已连接。Windows 媒体会话暂时不可用，请确认客户端正在播放。";
+            return s;
+        }
+    }
+    Snapshot ConnectionState()=>new Snapshot {platform=Platform,autoReconnect=AutoReconnect,connectionEnabled=ConnectionEnabled,offsetMs=Offset,bridgeVersion=BridgeVersion.Current};
+    public static string? RetainedSource(string? current,IEnumerable<string> sources) {
+        if(string.IsNullOrEmpty(current))return null;
+        return sources.Count(source=>StringComparer.OrdinalIgnoreCase.Equals(current,source))==1?current:null;
+    }
+    async Task<Snapshot> ReadMedia(Snapshot s,CancellationToken token) {
+        int version=revision;
         manager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask(token);
         token.ThrowIfCancellationRequested();
         if(version!=revision) throw new OperationCanceledException("音乐连接已变化");
         var candidates=manager.GetSessions().Where(x=>Matches(Platform,x.SourceAppUserModelId)).ToArray();
         s.detected=candidates.Length>0;
-        if(target != null && !candidates.Contains(target)) {target=null;key="";lines.Clear();kugou.Reset();connection.Lost();}
+        if(target!=null) {
+            string? retained=RetainedSource(target.SourceAppUserModelId,candidates.Select(candidate=>candidate.SourceAppUserModelId));
+            if(retained!=null)target=candidates.Single(candidate=>StringComparer.OrdinalIgnoreCase.Equals(retained,candidate.SourceAppUserModelId));
+            else {target=null;key="";lines.Clear();kugou.Reset();qq.Reset();connection.Lost();}
+        }
         if(target == null && WantConnection) {
             if(candidates.Length==1) target=candidates[0];
             else s.error=candidates.Length>1?"检测到多个同平台会话，请关闭多余客户端":"未检测到媒体会话。"+MusicPlatforms.SetupHint(Platform);
@@ -75,6 +101,12 @@ public sealed class Sessions : IDisposable {
         }
         if(Platform=="netease") {netease.TryApply(s);s.timelineDetail=netease.Diagnostic;}
         if(s.positionConfidence=="unavailable" && Platform=="kugou") {kugou.TryApply(s);s.timelineDetail=kugou.Diagnostic;}
+        if(Platform=="qq") {
+            if(s.positionConfidence=="unavailable" && s.playback is ("playing" or "paused")) {
+                qq.TryApply(s,props.AlbumTitle??"");
+                s.timelineDetail=qq.Diagnostic;
+            } else qq.Reset();
+        }
         s.trackId=s.sourceApp+"|"+s.title+"|"+s.artist+"|"+s.durationMs;
         string lyricKey=s.trackId;
         if(lyrics is AutomaticLyrics platformLyrics) {
@@ -96,8 +128,8 @@ public sealed class Sessions : IDisposable {
         } else s.lyricsState=lines.Count>0?"timeline_unreliable":lyrics is AutomaticLyrics automatic?automatic.Status:"unavailable";
         return s;
     }
-    public void Disconnect(bool manual=false) {revision++;Local.Pause();target=null;if(manual)connection.Disconnect();else WantConnection=false;key="";lines.Clear();kugou.Reset();}
-    public void Dispose() {Local.Dispose();kugou.Dispose();readGate.Dispose();}
+    public void Disconnect(bool manual=false) {revision++;Local.Pause();target=null;if(manual)connection.Disconnect();else WantConnection=false;key="";lines.Clear();kugou.Reset();qq.Reset();}
+    public void Dispose() {Local.Dispose();kugou.Dispose();qq.Dispose();readGate.Dispose();}
     public void ReloadLyrics() { if(Platform=="local")Local.Reload();key="";lines.Clear();rawLines=null;if(lyrics is AutomaticLyrics automatic)automatic.Reset(); }
     public async Task<(bool ok,string result)> Control(string command,CancellationToken token=default) {
         if(Platform=="local")return ConnectionEnabled && WantConnection?Local.Control(command):(false,"请先连接本地文件夹音乐");

@@ -1,5 +1,25 @@
 # Probably Stolen: Immersive Lyrics / 深空当铺沉浸歌词
 
+## 0.2.10 QQ 音乐进度修复
+
+如果 QQ 音乐已连接，但工具页显示进度未提供或时长 0 秒，请换用本包内独立的 MusicBridge 0.2.10，并在 QQ 音乐普通主界面播放。系统媒体时间轴缺失时，桥接会在后台读取与当前歌曲一致的播放栏，核对时长后继续匹配歌词。进度来源会显示为「QQ 播放栏（秒级）」。只订阅或更新工坊无法更新独立桥接。
+
+工坊用户下载独立桥接包，手动安装用户下载包含 Mod 和桥接的 Windows 完整包。
+
+## 0.2.9 修复
+
+- 本地文件丢失或损坏时清除上一首的歌词和进度，可以用磁带机切到下一首。重新匹配歌词时保留音频错误提示。
+- 桥接离线时点击「断开」，恢复后会继续执行断开。字幕只读取当前选择且已连接的来源。
+- 单个歌词来源出错时继续等待其他来源。LRC 的空白时间点会清除当前行，保留间奏留白。
+
+本版本请同时更新 Mod 和独立 MusicBridge。
+
+## 0.2.8 修复
+
+- 显示歌词的状态现在包含浮层是否可见。进入存档后，如果不想依赖磁带机，打开字幕页的 **不插磁带也显示**。若曾把歌词移到屏幕外、关掉字幕或调成全透明，点击 **歌词恢复可见**。磁带机控制仍需选中云音乐磁带。
+- “打开客户端选歌”无需先建立媒体连接。点击按钮可打开对应客户端，在客户端内换歌。本地模式点击 **选择音乐文件夹** 可直接打开文件夹选择框。
+- 网易云原文和目录提供的译名可以匹配同一首歌，同时核对完整歌手和已有时长。仍需找到对应录音的时间歌词和可靠的播放时钟。
+- 本版本的 Mod 和独立 MusicBridge 需要一起更新。下面的下载链接指向上一版已发布文件。
 
 
 ## 0.2.7 歌曲匹配修复
@@ -10,7 +30,7 @@
 
 ## 本地文件夹音乐与音频要求
 
-F9 / F10 → 连接与工具 → 音乐来源选择“本地文件夹音乐”，点击连接，再在字幕页／双击磁带的页面点击“选择音乐文件夹”。仅此操作打开系统文件夹选择框；正常同步在后台进行。桥接直接播放，使用磁带机播放／暂停、上下首、停止；播完按文件名排序循环，最多载入当前层 5000 首，不扫描子文件夹。记住上次文件夹，恢复时保持暂停。仍需独立运行 MusicBridge，无需音乐客户端或 SMTC。
+F9 / F10 → 连接与工具 → 音乐来源选择“本地文件夹音乐”，再在字幕页或双击磁带的页面点击“选择音乐文件夹”。0.2.8 会同时建立本地连接；0.2.7 需先点击“连接”。仅此操作打开系统文件夹选择框；正常同步在后台进行。桥接直接播放，使用磁带机播放／暂停、上下首、停止；播完按文件名排序循环，最多载入当前层 5000 首，不扫描子文件夹。记住上次文件夹，恢复时保持暂停。仍需独立运行 MusicBridge，无需音乐客户端或 SMTC。
 
 - 扫描 MP3、WAV、FLAC、M4A、AAC、WMA。推荐普通 MP3 或 PCM WAV；其他格式取决于 Windows 媒体组件／解码器，扩展名正确不保证内部编码可解码。Windows N 版可能需要官方媒体功能包。不会自动安装解码器。
 - 必须使用完整、未加密、可读取的音频。网易云 NCM、酷狗 KGM/KGG、QQ QMC 等加密下载、DRM 和快捷方式不支持；不能仅改扩展名。
@@ -19,11 +39,9 @@ F9 / F10 → 连接与工具 → 音乐来源选择“本地文件夹音乐”�
 F9 / F10 的字幕样式里可调“歌词不透明度”（0%–100%，保留原 88% 档）和“面板不透明度”（20%–100%，含面板文字）。100% 为完全不透明；面板不能设为 0%，修改立即应用并自动保存。
 
 
-**0.2.7 更新重点：改进酷狗歌曲匹配及旧桥接提示；必须同时更新 Mod 与独立 MusicBridge 至 0.2.7。**
+Pixel lyrics and desktop music controls for **Probably Stolen**. Windows x64 · **v0.2.10 Preview**.
 
-Pixel lyrics and desktop music controls for **Probably Stolen**. Windows x64 · **v0.2.7 Preview**.
-
-**[Download v0.2.7 / 下载三平台预览版](https://github.com/vugpgbwefwq47397-debug/deep-space-music/releases/tag/v0.2.7)** · [Windows ZIP](https://github.com/vugpgbwefwq47397-debug/deep-space-music/releases/download/v0.2.7/DeepSpaceMusic-v0.2.7-win-x64.zip) · [SHA-256 checksums](https://github.com/vugpgbwefwq47397-debug/deep-space-music/releases/download/v0.2.7/SHA256SUMS.txt)
+**[Download v0.2.10 / 下载预览版](https://github.com/vugpgbwefwq47397-debug/deep-space-music/releases/tag/v0.2.10)** · [Windows ZIP](https://github.com/vugpgbwefwq47397-debug/deep-space-music/releases/download/v0.2.10/DeepSpaceMusic-v0.2.10-win-x64.zip) · [SHA-256 checksums](https://github.com/vugpgbwefwq47397-debug/deep-space-music/releases/download/v0.2.10/SHA256SUMS.txt)
 
 **[Steam Workshop / 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3834309955)** installs the game mod. Download the Windows ZIP above for the required external MusicBridge, and keep it outside Mods.
 
@@ -58,7 +76,7 @@ v0.2.3 fixes silent cassette claims: load a save first; the claim result explain
 
 ## Workshop users / 工坊用户先看这里
 
-Subscribe to the Workshop mod, then download the **[MusicBridge-only ZIP](https://github.com/vugpgbwefwq47397-debug/deep-space-music/releases/download/v0.2.7/MusicBridge-v0.2.7-win-x64.zip)**. Extract the entire ZIP outside Mods and double-click **Start-MusicBridge.cmd**. Keep its window open until you finish playing. The bridge-only ZIP contains no second game mod, avoiding duplicate installations.
+Subscribe to the Workshop mod, then download the **[MusicBridge-only ZIP](https://github.com/vugpgbwefwq47397-debug/deep-space-music/releases/download/v0.2.10/MusicBridge-v0.2.10-win-x64.zip)**. Extract the entire ZIP outside Mods and double-click **Start-MusicBridge.cmd**. Keep its window open until you finish playing. The bridge-only ZIP contains no second game mod, avoiding duplicate installations.
 
 **SMTC 正常不等于本地桥接已经启动。** 订阅工坊后仍需下载、完整解压独立桥接包，双击 `Start-MusicBridge.cmd` 并保持窗口开启。看到“本地管道已就绪”再在游戏中连接。不要只复制 EXE，也不要在 ZIP 内直接运行；桥接不能放进游戏 Mods 或工坊目录。
 
@@ -126,7 +144,7 @@ dotnet run --project tests/CoreTests.csproj -c Release
 
 The game assemblies are build references only and are not distributed. Prebuilt font atlas/metrics and their licenses are included. Historical queue helper classes remain for regression coverage; current runtime entry points reject queue/point-play requests and no QueueReader executable or QQ native library is shipped.
 
-Validation for 0.2.7: **192 core checks**, **33 isolated IPC checks**, and an official scan of **194 methods** without refusal/findings. Generated silent PCM WAV tests verified playback timing, sidecar LRC, pause, next, stop, paused folder restoration and invalidation of pending loads on disconnect. The new panel has not had in-game visual inspection. Historical client checks: Local KuGou 20.1.61.28014 returned a real timeline and 67 timed lines for “Always Online”. Pause held the clock; lyric reload preserved timing; a seek to 2:06 read back as 126000 ms. First valid timing took approximately 8 seconds in the measured cold-start run. The updated game UI has not had a new in-game visual inspection. These results do not prove support for every client version, skin, mini mode or recording.
+Version 0.2.10 passed **229 core checks**, **37 isolated IPC checks**, and the official Mod scanner checked **213 methods** without findings. Automated tests cover missing timing, pausing, seeking, track changes, stale readings, and the duration check. The QQ songs from user reports still need live playback verification.
 
 In-save verification also passed: real dual-line pixel lyrics from both NetEase and KuGou, original cassette-player play/pause controls, and switching platforms with the same cassette still inserted.
 

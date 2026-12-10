@@ -20,9 +20,9 @@ static class PlatformTests {
         check(!reader.StateAt(9000).Anchored && !reader.StateAt(9000).Playing,"unknown native state invalidates timing instead of counting through buffering");
         reader.IngestLine(Line(7000,"\"native资源load完成\",{\"songId\":\"456\"}"),7000,pids);
         check(reader.StateAt(9000).Id=="456" && !reader.StateAt(9000).Anchored,"track changes clear the previous song timing");
-        check(KugouTimeline.ParseTime("02:05/04:49",out long pos,out long dur) && pos==125000 && dur==289000,"KuGou displayed clock parses into a real timeline");
-        check(KugouTimeline.ParseTime("1:02:03 / 2:01:02",out pos,out dur) && pos==3723000 && dur==7262000,"hour-long tracks preserve full clock precision");
-        check(!KugouTimeline.ParseTime("04:99/05:00",out _,out _) && !KugouTimeline.ParseTime("05:01/05:00",out _,out _) && !KugouTimeline.ParseTime("00:00/00:00",out _,out _) && !KugouTimeline.ParseTime("123456789",out _,out _),"malformed or missing client clock cannot synthesize lyrics timing");
+        check(KugouClock.Parse("02:05/04:49",out long pos,out long dur) && pos==125000 && dur==289000,"KuGou displayed clock parses into a real timeline");
+        check(KugouClock.Parse("1:02:03 / 2:01:02",out pos,out dur) && pos==3723000 && dur==7262000,"hour-long tracks preserve full clock precision");
+        check(!KugouClock.Parse("04:99/05:00",out _,out _) && !KugouClock.Parse("05:01/05:00",out _,out _) && !KugouClock.Parse("00:00/00:00",out _,out _) && !KugouClock.Parse("123456789",out _,out _),"malformed or missing client clock cannot synthesize lyrics timing");
         using var candidates=JsonDocument.Parse("""{"candidates":[{"song":"Song","singer":"Singer","duration":"bad","id":"1","accesskey":"public"},{"song":"Song Live","singer":"Singer","duration":200000,"id":"2","accesskey":"public"},{"song":"Song","singer":"Singer","duration":200900,"id":"3","accesskey":"public"},{"song":"Song","singer":"Other","duration":200000,"id":"4","accesskey":"public"},{"song":"Song","singer":"Singer","duration":200200,"id":"5","accesskey":"public"},{"song":"Song","singer":"Singer","duration":210000,"id":"6","accesskey":"public"}]}""");
         var selected=KugouLyrics.Candidates(candidates.RootElement,"Song","Singer",200000);
         check(selected.Count==2 && selected[0].Id=="5","KuGou lyrics reject wrong artist, version, duration and malformed fields, then choose closest duration");

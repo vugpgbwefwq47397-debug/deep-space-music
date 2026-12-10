@@ -60,7 +60,12 @@ public sealed class AutomaticLyrics : ILyricsProvider {
         var pending=requests.ToList();var errors=new List<string>();
         while(pending.Count>0) {
             var completed=await Task.WhenAny(pending);pending.Remove(completed);
-            var result=await completed;
+            Lookup result;
+            try {result=await completed;}
+            catch(Exception) {
+                errors.Add("部分歌词来源处理失败");
+                continue;
+            }
             if(result.Lines.Count>0)return result;
             if(result.Detail.Length>0)errors.Add(result.Detail);
         }

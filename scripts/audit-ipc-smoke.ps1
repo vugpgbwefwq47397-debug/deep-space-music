@@ -35,6 +35,8 @@ try {
   $rejected=Request $bad
   Check (!$rejected.ok -and !$rejected.connected) 'malformed or unsupported request is rejected without connecting'
  }
+ $invalidPicker=Request '{"action":"openClient","clientVersion":3,"platform":"other"}'
+ Check (!$invalidPicker.ok -and !$invalidPicker.connected -and $invalidPicker.bridge -eq 'ready') 'invalid standalone picker request leaves the pipe healthy and the media untouched'
  $local=Request '{"action":"connect","platform":"local","autoReconnect":false}'
  Check ($local.ok -and $local.platform -eq 'local' -and $local.connectionEnabled -and !$local.connected) 'local source connects without requiring SMTC and waits for an explicit folder'
  Check ($local.error -like '*文件夹*' -and $local.error -notlike '*SMTC*') 'empty local source explains folder selection instead of external-client setup'
@@ -90,6 +92,14 @@ try {
  Set-Content -LiteralPath (Join-Path $auditRoot 'bridge.json') -Value '{broken' -Encoding UTF8
  $auditProcess=Start-AuditBridge;$recovered=Wait-Ready
  Check ($recovered.ok -and !$recovered.connected -and $recovered.platform -eq '') 'corrupt configuration recovers to manual platform selection'
+ $activeBeforeOffline=Request '{"action":"connect","platform":"local","autoReconnect":true,"offsetMs":100}'
+ Check ($activeBeforeOffline.connectionEnabled) 'local connection intent is enabled before the bridge goes offline'
+ $auditProcess.Kill();$auditProcess.WaitForExit(5000) | Out-Null
+ $auditProcess=Start-AuditBridge;$restored=Wait-Ready
+ Check ($restored.ok -and $restored.connectionEnabled -and $restored.platform -eq 'local') 'bridge can return with pre-disconnect settings after an offline interruption'
+ $reconciled=Request (@{action='disconnect';platform=$restored.platform} | ConvertTo-Json -Compress)
+ $saved=Get-Content (Join-Path $auditRoot 'bridge.json') -Raw | ConvertFrom-Json
+ Check ($reconciled.ok -and !$reconciled.connectionEnabled -and !$saved.connectionEnabled) 'delayed disconnect acknowledges and persists disabled intent on the restored bridge'
  "$script:checks isolated IPC checks passed; no play, pause, skip or client window action dispatched."
 } finally {
  if($auditProcess -and !$auditProcess.HasExited){$auditProcess.Kill();$auditProcess.WaitForExit(5000) | Out-Null}

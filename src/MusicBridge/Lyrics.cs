@@ -17,13 +17,16 @@ public static class Lrc {
             foreach (Match m in stamps) {
                 long ms = long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)*60000 + long.Parse(m.Groups[2].Value)*1000;
                 if (m.Groups[3].Success) ms += int.Parse(m.Groups[3].Value.PadRight(3, '0'));
-                result.Add(new(ms + offset, content));
+                if(offset<=long.MaxValue-ms)result.Add(new(ms + offset, content));
             }
         }
         // Blank timestamps can clear a real lyric, but an entirely blank file
         // must not win the lookup race and hide another provider's lyrics.
         if(!result.Any(line=>!string.IsNullOrWhiteSpace(line.Text)))return [];
-        return result.OrderBy(x => x.StartMs).GroupBy(x => x.StartMs).Select(g => new LyricLine(g.Key, string.Join(" / ", g.Select(l=>l.Text).Distinct()))).ToList();
+        return result.OrderBy(x=>x.StartMs).GroupBy(x=>x.StartMs).Select(group=>{
+            string combined=string.Join(" / ",group.Select(line=>line.Text).Where(line=>line.Length>0).Distinct());
+            return new LyricLine(group.Key,combined.Length>2048?combined[..2048]:combined);
+        }).ToList();
     }
     public static int Find(IReadOnlyList<LyricLine> lines, long time) {
         int lo=0, hi=lines.Count-1, found=-1;

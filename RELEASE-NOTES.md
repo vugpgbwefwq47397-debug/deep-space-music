@@ -1,3 +1,24 @@
+# v0.2.10 · QQ Music playback clock / QQ 音乐进度补读
+
+- QQ Music can report a song title without usable system-media timing. The standalone bridge now attempts a read-only fallback to the current track's QQ Music playback bar, with playback movement and duration checks.
+- Recognize the different catalog display names for 宋雨琦 (YUQI) (우기) and keep the existing recording duration check.
+- The tools page identifies the QQ Music playback bar or explains when an older bridge needs replacing. Update the standalone MusicBridge to use this fix.
+- Start a fresh timing check when switching recordings or reconnecting. Require the playback bar to advance again after a stall before resuming lyric synchronization.
+
+# v0.2.9 · Playback recovery / 播放恢复修复
+
+- Allow skipping missing or unreadable local tracks without carrying over the previous song's lyrics or progress. Keep the audio error visible when reloading lyrics.
+- Honor a manual disconnect made while MusicBridge was offline when it comes back. Hide lyrics and cassette playback state from any unselected source.
+- Keep other lyric lookups running after one provider fails. Preserve timed lyric gaps without inserting the song title or duplicate blank separators.
+
+# v0.2.8 · Playback and overlay fixes / 播放连接与浮层修复
+
+- Open the selected music client without waiting for a connected media session. Local folder selection can establish its own connection.
+- Keep the pipe responsive when a media sample times out, and retain the same uniquely identified SMTC source when Windows refreshes its session object.
+- Show why the overlay is hidden, add a cassette-free display option and a visibility reset, and keep lyric positions within the viewport.
+- Recognize NetEase's catalog-declared translated titles while checking the artist list and recording duration. Read playback events in the background.
+- Report unsupported local audio and sidecar read errors. Update both the game mod and standalone MusicBridge to 0.2.8.
+
 # v0.2.7 · Reported KuGou songs / 酷狗歌曲匹配修复候选
 
 - Normalize the optional Explicit rating suffix in search and recording-title comparison; preserve Clean, Radio Edit, Live, remix and other recording qualifiers. An unlabelled catalog entry does not establish its explicitness rating.

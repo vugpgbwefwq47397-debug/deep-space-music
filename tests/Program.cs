@@ -8,6 +8,7 @@ await FeedbackTests.Run(Check);
 FollowupTests.Run(Check);
 CassetteClaimTests.Run(Check);
 KugouFeedbackTests.Run(Check);
+QqTimelineTests.Run(Check);
 LocalFolderTests.Run(Check);
 ReportedSongTests.Run(Check);
 var simplifiedSample=LyricText.ToSimplified("為什麼天這麼安靜，所有的雲都跑到我這裡");

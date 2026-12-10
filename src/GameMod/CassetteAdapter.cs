@@ -56,9 +56,16 @@ static class InventoryChanged {
 [HarmonyPatch(typeof(MachineCassettePlayer),"OnMachineLoaded")]
 static class Loaded {
     static bool Prefix(GameItem machine,GameGridInventory cassetteInventory) {
-        if(!Deck.IsCloud(machine))return true;
+        var tracks=MachineCassettePlayer.GetTrackListFromCassette(cassetteInventory);
+        bool stopped=machine.GetTagReadonly("CASETTE_PLAYER_STATE_INT").GetInt()==0;
+        if(!Deck.IsCloud(machine) && !(stopped && tracks.Count>0 && tracks[0]==ModEntry.Track))return true;
         Deck.State(machine,0);
-        if(MachineCassettePlayer.GetTrackListFromCassette(cassetteInventory).Contains(ModEntry.Track)) Deck.Bind(machine);
+        int index=tracks.IndexOf(ModEntry.Track);
+        if(index>=0) {
+            Deck.Bind(machine);
+            machine.ModifyTag("CURRENT_PLAYING_TRACK_ID_TAG",t=>t.SetString(ModEntry.Track));
+            machine.ModifyTag("CURRENT_PLAYING_CASSETTE_INDEX_TAG",t=>t.SetInt(index));
+        }
         return false;
     }
 }

@@ -5,13 +5,16 @@ namespace DeepSpaceMusic;
 
 // Presentation variants only: never select an unrelated window or invent a clock.
 public static class KugouClock {
-    public static bool WindowArtist(string window,string title,string artist,out string resolvedArtist) {
+    public static bool WindowArtist(string window,string title,string artist,out string resolvedArtist) =>
+        WindowArtist(window,title,artist,["酷狗音乐","酷狗","KUGOU MUSIC","KUGOU"],out resolvedArtist);
+
+    internal static bool WindowArtist(string window,string title,string artist,string[] brands,out string resolvedArtist) {
         resolvedArtist="";
         static string Display(string value)=>Regex.Replace((value??"").Normalize(NormalizationForm.FormKC).Replace('–','-').Replace('—','-').Trim(),@"\s*-\s*"," - ");
         string name=Display(window),song=Display(title);
         if(song.Length==0)return false;
-        foreach(string brand in new[]{" - 酷狗音乐"," - 酷狗"," - KUGOU MUSIC"," - KUGOU"})
-            if(name.EndsWith(brand,StringComparison.OrdinalIgnoreCase)){name=name[..^brand.Length].Trim();break;}
+        foreach(string brand in brands)
+            if(name.EndsWith(" - "+brand,StringComparison.OrdinalIgnoreCase)){name=name[..^(brand.Length+3)].Trim();break;}
         foreach(string prefix in new[]{"正在播放：","正在播放:","播放中：","播放中:"})
             if(name.StartsWith(prefix,StringComparison.Ordinal)){name=name[prefix.Length..].Trim();break;}
         var choices=new List<string>();

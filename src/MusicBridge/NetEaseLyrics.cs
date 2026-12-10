@@ -30,7 +30,11 @@ public static class NetEaseLyrics {
                 if(singer.ValueKind!=JsonValueKind.Object || !singer.TryGetProperty("name",out var text) || text.ValueKind!=JsonValueKind.String || text.GetString()?.Length==0){valid=false;break;}
                 names.Add(text.GetString()??"");
             }
-            if(valid && names.Count>0 && MetadataMatch.Recording(title,artist,duration,name.GetString()??"",string.Join("/",names),ms/1000d))found.Add((id.ToString(),Math.Abs(ms-duration)));
+            if(!valid || names.Count==0 || ms<=0)continue;
+            string singerList=string.Join("/",names);
+            if(duration>0 && Math.Abs(ms-duration)<=2000 && MetadataMatch.Artists(artist,singerList) &&
+                NetEaseTimeline.MatchesTitle(name.GetString()??"",NetEaseTimeline.ReadTitleAliases(song),title))
+                found.Add((id.ToString(),Math.Abs(ms-duration)));
         }
         return found.OrderBy(x=>x.Difference).Select(x=>x.Id).Distinct().ToList();
     }

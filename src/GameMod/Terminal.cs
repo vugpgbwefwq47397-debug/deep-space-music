@@ -15,7 +15,7 @@ public class Terminal : MonoBehaviour {
     struct Reply {public int epoch,token,view;public bool cancelled;public string payload,action;}
     readonly ConcurrentQueue<Reply> responses=new ConcurrentQueue<Reply>();
     readonly CancellationTokenSource stop=new CancellationTokenSource();
-    bool polling,settingsDirty;float pollAt,saveAt,transition,diagnosticUntil;
+    bool polling,connectionPending,settingsDirty;float pollAt,saveAt,transition,diagnosticUntil;
     int epoch,viewRevision;
     string lastKey="",lastTrack="",lastSettings="";TextMeshProUGUI current,next,outgoing;
     string diagnostic="",lastError="";
@@ -26,7 +26,10 @@ public class Terminal : MonoBehaviour {
     TMP_FontAsset pixelFont;
     CustomUIWindow pickerPanel,toolsPanel;TMP_Text details;
     public float AnimationClock {get;private set;}
-    public bool MotionActive=>Bound && State.playback=="playing";
+    bool MediaAttached=>PlaybackPresentation.HasSelectedMedia(State,ModEntry.Platform.Value,ModEntry.ConnectionEnabled.Value);
+    bool OverlayEnabled=>MediaAttached && PlaybackPresentation.CanShowOverlay(Bound,ModEntry.CassetteFreeLyrics.Value,EmporiumEntry.Instance!=null,ModEntry.Show.Value,ModEntry.Opacity.Value);
+    string OverlayHint=>PlaybackPresentation.OverlayHint(Bound,ModEntry.CassetteFreeLyrics.Value,EmporiumEntry.Instance!=null,ModEntry.Show.Value,ModEntry.Opacity.Value,canvas!=null);
+    public bool MotionActive=>OverlayEnabled && State.playback=="playing";
     void Awake() {
         Instance=this;
         if(ModEntry.Reconnect.Value && ModEntry.ConnectionEnabled.Value && MusicPlatforms.IsSupported(ModEntry.Platform.Value)) Send("connect");
@@ -50,7 +53,7 @@ public class Terminal : MonoBehaviour {
         text.rectTransform.sizeDelta=new Vector2(1300,65);go.AddComponent<NeonDrag>();go.AddComponent<PixelWiggle>();go.SetActive(true);return text;
     }
     public void Send(string action,string command="",bool urgent=false) {
-        if(action=="command" && (ModEntry.Platform.Value=="未选择" || State.platform!=ModEntry.Platform.Value)) {diagnostic="请先选择平台并连接，当前会话与所选平台不一致";diagnosticUntil=Time.unscaledTime+5;return;}
+        if(action=="command" && (!ModEntry.ConnectionEnabled.Value || ModEntry.Platform.Value=="未选择" || State.platform!=ModEntry.Platform.Value)) {diagnostic="请先连接所选音乐来源";diagnosticUntil=Time.unscaledTime+5;return;}
         // Eject/stop must still pause after an earlier control request finishes.
         if(action=="command" && command=="pause" && urgent)commandOperation.Reset();
         int token=0;
@@ -58,7 +61,7 @@ public class Terminal : MonoBehaviour {
         if(action=="connect" || action=="disconnect") {
             ModEntry.ConnectionEnabled.Set(action=="connect");SaveSettings();
             commandOperation.Reset();clientOperation.Reset();
-            epoch++;lastSettings="";diagnostic="";
+            epoch++;connectionPending=true;lastSettings="";diagnostic="";
             State=new Snapshot {platform=ModEntry.Platform.Value};
         }
         var req=new Request {clientVersion=2,action=action,command=command,platform=ModEntry.Platform.Value,autoReconnect=ModEntry.Reconnect.Value,offsetMs=ModEntry.Offset.Value};
@@ -77,7 +80,11 @@ public class Terminal : MonoBehaviour {
         polling=true;
         try {
             int connectionVersion=epoch;
-            if(PlaybackPresentation.NeedsReconnect(State,ModEntry.Platform.Value,ModEntry.ConnectionEnabled.Value,ModEntry.Reconnect.Value)) {
+            if(PlaybackPresentation.NeedsDisconnect(State,ModEntry.ConnectionEnabled.Value)) {
+                // Retry a manual disconnect if the bridge was unavailable and restored its prior connection.
+                var disconnect=new Request {clientVersion=2,action="disconnect",platform=State.platform};
+                if(!await SendRaw(JsonUtility.ToJson(disconnect)) || connectionVersion!=epoch)return;
+            } else if(PlaybackPresentation.NeedsReconnect(State,ModEntry.Platform.Value,ModEntry.ConnectionEnabled.Value,ModEntry.Reconnect.Value)) {
                 // Re-establish only an enabled connection after the bridge returns.
                 // Never undo an explicit Disconnect, and never open a client here.
                 var reconnect=new Request {clientVersion=2,action="connect",platform=ModEntry.Platform.Value,autoReconnect=true,offsetMs=ModEntry.Offset.Value};
@@ -92,15 +99,12 @@ public class Terminal : MonoBehaviour {
         finally {polling=false;if(State.bridge=="offline")pollAt=Time.unscaledTime+1;}
     }
     void Update() {
-        if(ShortcutPressed()) {if((panel!=null && panel.IsAlive) || (toolsPanel!=null && toolsPanel.IsAlive) || (pickerPanel!=null && pickerPanel.IsAlive))CloseWindows();else Open();}
+        if(CustomUIManager.Instance!=null && ShortcutPressed()) {if((panel!=null && panel.IsAlive) || (toolsPanel!=null && toolsPanel.IsAlive) || (pickerPanel!=null && pickerPanel.IsAlive))CloseWindows();else Open();}
         if(settingsDirty && Time.unscaledTime>=saveAt) {ModEntry.Config.Save();settingsDirty=false;}
-        if(!polling && Time.unscaledTime>=pollAt) {
-            pollAt=Time.unscaledTime+0.1f;
-            Poll(JsonUtility.ToJson(new Request {clientVersion=2,action="configure",offsetMs=ModEntry.Offset.Value,autoReconnect=ModEntry.Reconnect.Value}));
-        }
         while(responses.TryDequeue(out var response)) {
             if(response.action=="openClient")clientOperation.Complete(response.token,Time.unscaledTime);
             if(response.action=="command")commandOperation.Complete(response.token,Time.unscaledTime);
+            if(response.epoch==epoch && (response.action=="connect" || response.action=="disconnect"))connectionPending=false;
             if(response.cancelled || response.epoch!=epoch)continue;
             try {
                 State=response.payload.StartsWith("ERROR:")?new Snapshot {ok=false,bridge="offline",error=response.payload.Substring(6)}:PlaybackPresentation.Normalize(JsonUtility.FromJson<Snapshot>(response.payload));
@@ -108,14 +112,18 @@ public class Terminal : MonoBehaviour {
             if(State.error.Length>0 && State.error!=lastError)Debug.Log("[DeepSpaceMusic] "+State.error);
             lastError=State.error;
             if(State.result.Length>0) {diagnostic=State.result;diagnosticUntil=Time.unscaledTime+5;}
-            if(response.action.Length>0 && !State.ok) {diagnostic=State.error;diagnosticUntil=Time.unscaledTime+8;}
+            if(response.action.Length>0 && !State.ok) {diagnostic=State.result.Length>0?State.result:State.error;diagnosticUntil=Time.unscaledTime+8;}
             if(response.action=="openClient" && State.ok && response.view==viewRevision)CloseWindows();
         }
-        if(Bound && Deck.Owner!=null) Deck.State(Deck.Owner,State.connected?(State.playback=="playing"?1:2):0);
+        if(!polling && !connectionPending && Time.unscaledTime>=pollAt) {
+            pollAt=Time.unscaledTime+0.1f;
+            Poll(JsonUtility.ToJson(new Request {clientVersion=2,action="configure",offsetMs=ModEntry.Offset.Value,autoReconnect=ModEntry.Reconnect.Value}));
+        }
+        if(Bound && Deck.Owner!=null) Deck.State(Deck.Owner,MediaAttached?(State.playback=="playing"?1:2):0);
         if(EmporiumEntry.Instance==null && Bound) Deck.Release(ModEntry.PauseEject.Value);
-        if(status!=null)status.text=PlaybackPresentation.Status(State);
+        if(status!=null)status.text=PlaybackPresentation.Status(State,ModEntry.ConnectionEnabled.Value,ModEntry.Platform.Value);
         if(feedback!=null)feedback.text=Time.unscaledTime<diagnosticUntil && diagnostic.Length>0?diagnostic:details!=null?"连接状态与匹配结果会自动更新":"切换即生效 / 自动保存 / 拖动字幕可定位";
-        if(details!=null)details.text=PlaybackPresentation.Details(State);
+        if(details!=null)details.text=PlaybackPresentation.Details(State,OverlayHint);
         TerminalUI.ApplyOpacity(panel,ModEntry.PanelOpacity.Value);TerminalUI.ApplyOpacity(toolsPanel,ModEntry.PanelOpacity.Value);TerminalUI.ApplyOpacity(pickerPanel,ModEntry.PanelOpacity.Value);
         if(MotionActive && !LyricMotion.IsStill(ModEntry.AnimationMode.Value,ModEntry.ReducedMotion.Value)) AnimationClock+=Time.unscaledDeltaTime;
         Render();
@@ -130,13 +138,13 @@ public class Terminal : MonoBehaviour {
         return Pressed(MenuHotkey.Key(ModEntry.Shortcut.Value)) || Pressed("F10") || Pressed("F9");
     }
     void Render() {
-        if(canvas==null) return;
-        canvas.enabled=ModEntry.Show.Value && Bound;
+        if(canvas==null || current==null) return;
+        canvas.enabled=OverlayEnabled;
+        if(!canvas.enabled)return;
         string track=State.trackId;
         if(track!=lastTrack) {current.text=next.text=outgoing.text="";lastKey="";lastTrack=track;}
-        string a=State.current;
+        string a=PlaybackPresentation.CurrentText(State);
         string b=State.next;
-        if(a.Length==0) a=State.title.Length>0?State.title+" — "+State.artist:"";
         string key=track+"|"+State.currentStartMs+"|"+a;
         if(key!=lastKey) {outgoing.text=current.text;current.text=a;next.text=b;transition=AnimationClock-(MotionActive?0:1);lastKey=key;}
         next.text=b;
@@ -151,11 +159,17 @@ public class Terminal : MonoBehaviour {
         current.color=new Color(primary.r,primary.g,primary.b,alpha*eased);
         next.color=new Color(primary.r,primary.g,primary.b,ModEntry.TwoLines.Value?alpha*.58f:0);
         outgoing.color=new Color(primary.r,primary.g,primary.b,alpha*(1-eased));
-        current.rectTransform.anchoredPosition=new Vector2(ModEntry.X.Value,y+ModEntry.Y.Value-8*(1-eased));
+        var viewport=((RectTransform)canvas.transform).rect;
+        float lineGap=Mathf.Max(30,current.fontSize*1.25f);
+        float lineWidth=Mathf.Max(current.preferredWidth,ModEntry.TwoLines.Value?next.preferredWidth:0);
+        double margin=Math.Min(lineWidth,current.rectTransform.rect.width)/2+16;
+        double x=PlaybackPresentation.VisibleCoordinate(ModEntry.X.Value,viewport.width,margin,margin);
+        double centerY=PlaybackPresentation.VisibleCoordinate(y+ModEntry.Y.Value,viewport.height,lineGap+35,40);
+        current.rectTransform.anchoredPosition=new Vector2((float)x,(float)centerY-8*(1-eased));
         float pop=still?1:1+Mathf.Sin(t*Mathf.PI)*.045f*ModEntry.Motion.Value;
         current.rectTransform.localScale=Vector3.one*pop;
-        next.rectTransform.anchoredPosition=new Vector2(ModEntry.X.Value,y+ModEntry.Y.Value-Mathf.Max(30,current.fontSize*1.25f));
-        outgoing.rectTransform.anchoredPosition=new Vector2(ModEntry.X.Value,y+ModEntry.Y.Value+14*eased);
+        next.rectTransform.anchoredPosition=new Vector2((float)x,(float)centerY-lineGap);
+        outgoing.rectTransform.anchoredPosition=new Vector2((float)x,(float)centerY+14*eased);
     }
     void SaveSettings() {settingsDirty=true;saveAt=Time.unscaledTime+.4f;}
     void ClaimCassette() {
@@ -184,8 +198,9 @@ public class Terminal : MonoBehaviour {
         panel=toolsPanel=pickerPanel=null;status=details=feedback=null;
     }
     public void Open() {
+        if(CustomUIManager.Instance==null)return;
         CloseWindows();
-        var builder=TerminalUI.Window(".status","音乐终端 / 字幕控制",820,850);
+        var builder=TerminalUI.Window(".status","音乐终端 / 字幕控制",820,900);
         builder.BeginPanel(padding:12,spacing:8);
         builder.AddLabel("当前歌曲", "status");status=builder.Last.text;
         builder.Last.SetPreferredSize(-1,76);status.maxVisibleLines=2;status.enableWordWrapping=false;status.overflowMode=TextOverflowModes.Ellipsis;
@@ -195,6 +210,13 @@ public class Terminal : MonoBehaviour {
         builder.BeginRow(24);
         builder.AddToggle("显示字幕",ModEntry.Show.Value,v=>{ModEntry.Show.Set(v);SaveSettings();});
         builder.AddToggle("双行字幕",ModEntry.TwoLines.Value,v=>{ModEntry.TwoLines.Set(v);SaveSettings();});builder.End();
+        builder.BeginRow(12);
+        builder.AddToggle("不插磁带也显示",ModEntry.CassetteFreeLyrics.Value,v=>{ModEntry.CassetteFreeLyrics.Set(v);SaveSettings();});
+        builder.AddButton("歌词恢复可见",()=>{
+            ModEntry.Show.Set(true);ModEntry.Opacity.Set(.88f);ModEntry.X.Set(0);ModEntry.Y.Set(0);ModEntry.Position.Set("下方");
+            if(!Bound)ModEntry.CassetteFreeLyrics.Set(true);
+            SaveSettings();Open();
+        });TerminalUI.Fill(builder.Last);builder.End();
         builder.BeginRow(12);TerminalUI.Label(builder,"字幕动效");
         TerminalUI.Dropdown(builder,ModEntry.Animations,Math.Max(0,Array.IndexOf(ModEntry.Animations,ModEntry.AnimationMode.Value)),i=>{ModEntry.AnimationMode.Set(ModEntry.Animations[i]);SaveSettings();});builder.End();
         builder.BeginRow(16).BeginColumn(6);
@@ -243,43 +265,43 @@ public class Terminal : MonoBehaviour {
         builder.BeginRow(12).AddButton("返回字幕设置",Open);TerminalUI.Fill(builder.Last);
         builder.AddButton("恢复默认设置",()=>{ModEntry.Config.ResetToDefaults();SaveSettings();Send("disconnect");Open();});TerminalUI.Fill(builder.Last);builder.End();
         toolsPanel=TerminalUI.Show(builder,pixelFont);
-        details.text=PlaybackPresentation.Details(State);
+        details.text=PlaybackPresentation.Details(State,OverlayHint);
     }
     async void OpenSelectedClient() {
         string platform=ModEntry.Platform.Value;
         if(!MusicPlatforms.IsSupported(platform)) {OpenTools();return;}
         if(!clientOperation.TryBegin(Time.unscaledTime,out int token))return;
+        diagnostic=platform=="local"?"正在打开文件夹选择框…":"正在打开 "+MusicPlatforms.Name(platform)+"…";
+        diagnosticUntil=Time.unscaledTime+5;
         int view=viewRevision;
-        bool needsConnection=!ModEntry.ConnectionEnabled.Value || !State.connected || State.platform!=platform;
-        ModEntry.ConnectionEnabled.Set(true);SaveSettings();
-        // The pipe handles requests one at a time, but simultaneous connects can
-        // arrive out of order. Finish selection before requesting a window.
-        if(needsConnection) {
-            commandOperation.Reset();
-            epoch++;lastSettings="";diagnostic="";State=new Snapshot {platform=platform};
-            int version=epoch;
-            bool sent=await SendRaw(JsonUtility.ToJson(new Request {clientVersion=2,action="connect",platform=platform,autoReconnect=ModEntry.Reconnect.Value,offsetMs=ModEntry.Offset.Value}),"connect");
-            if(!sent || version!=epoch || platform!=ModEntry.Platform.Value || stop.IsCancellationRequested || view!=viewRevision) {clientOperation.Complete(token,Time.unscaledTime);return;}
-        }
-        await SendRaw(JsonUtility.ToJson(new Request {clientVersion=2,action="openClient",platform=platform}),"openClient",token,view);
+        var request=new Request {clientVersion=3,action="openClient",platform=platform,autoReconnect=ModEntry.Reconnect.Value,offsetMs=ModEntry.Offset.Value};
+        if(platform=="local") {
+            ModEntry.ConnectionEnabled.Set(true);SaveSettings();
+            request.connectionEnabled=true;
+        } else request.connectionEnabled=ModEntry.ConnectionEnabled.Value;
+        await SendRaw(JsonUtility.ToJson(request),"openClient",token,view);
     }
     static Color LyricColor(string name) {
         string hex=name=="紫色"?"#D3B8FF":name=="白色"?"#F4F1E8":name=="暖黄"?"#FFE6A0":name=="粉色"?"#FFC2DC":name=="薄荷"?"#ACF4CD":"#6BEFFF";
         ColorUtility.TryParseHtmlString(hex,out var color);return color;
     }
     public void OpenMusicPicker() {
+        if(CustomUIManager.Instance==null)return;
         CloseWindows();
-        var builder=TerminalUI.Window(".picker","云音乐磁带 / 选歌",640,350);
+        var builder=TerminalUI.Window(".picker","云音乐磁带 / 选歌",640,400);
         builder.AddHeader(MusicPlatforms.IsSupported(ModEntry.Platform.Value)?"在 "+MusicPlatforms.Name(ModEntry.Platform.Value)+" 中选择歌曲":"先选择你的音乐平台");
         builder.AddLabel(ModEntry.Platform.Value=="local"?"支持常见未加密音频；同名 UTF-8 LRC 同步歌词。":"返回游戏后，歌名与歌词自动同步。");
         builder.AddSpace(12).AddButton(MusicPlatforms.OpenLabel(ModEntry.Platform.Value),OpenSelectedClient);TerminalUI.Fill(builder.Last,52);
         builder.AddSpace(12).AddLabel(ModEntry.Platform.Value=="local"?"仅扫描文件夹当前层；播放／暂停、上下首使用磁带机。":"点击上方按钮才会调出客户端。");
+        builder.AddLabel("选歌状态");feedback=builder.Last.text;
+        feedback.maxVisibleLines=2;feedback.overflowMode=TextOverflowModes.Ellipsis;builder.Last.SetPreferredSize(-1,60);
         pickerPanel=TerminalUI.Show(builder,pixelFont);
     }
     void Style(TextMeshProUGUI line) {
         float size=pixelFont!=null?Mathf.Max(12,Mathf.Round(ModEntry.Size.Value/12)*12)/canvas.scaleFactor:ModEntry.Size.Value;
         if(line.fontSize!=size) line.fontSize=size;
-        line.rectTransform.sizeDelta=new Vector2(1300,Mathf.Max(65,size*1.6f));
+        float width=Mathf.Clamp(((RectTransform)canvas.transform).rect.width-32,1,1300);
+        line.rectTransform.sizeDelta=new Vector2(width,Mathf.Max(65,size*1.6f));
         float outline=0.08f*ModEntry.Glow.Value;
         if(!line.fontSharedMaterial.HasProperty("_OutlineWidth")) return;
         if(Math.Abs(line.outlineWidth-outline)>.001f) {

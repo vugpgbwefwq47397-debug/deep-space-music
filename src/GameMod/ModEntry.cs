@@ -12,7 +12,7 @@ public class ModEntry : IMod {
     public static readonly string[] OpacityLabels={"0%","10%","20%","30%","40%","50%","60%","70%","80%","88%","90%","100%"};
     public static readonly int[] FadeDurations={0,50,100,150,200,300,500,750,1000};
     public static readonly string[] FadeOptions={"立即显示 · 0 ms","50 ms","100 ms","150 ms","200 ms","300 ms","500 ms","750 ms","1000 ms"};
-    public static ConfigEntry<bool> Reconnect, ConnectionEnabled, PauseEject, Show, TwoLines, ReducedMotion, Draggable;
+    public static ConfigEntry<bool> Reconnect, ConnectionEnabled, PauseEject, Show, TwoLines, ReducedMotion, Draggable, CassetteFreeLyrics;
     public static ConfigEntry<float> Size, Opacity, PanelOpacity, Glow, X, Y, Motion;
     public static ConfigEntry<int> Offset, FadeMs;
     GameObject root;
@@ -25,6 +25,7 @@ public class ModEntry : IMod {
         ConnectionEnabled=Config.Define("connectionEnabled",true,"音乐平台连接",()=>"允许启动时连接",()=>"由 F10 连接/断开按钮记录。关闭后游戏启动时保持断开。",requiresRestart:true);
         PauseEject=Config.Define("pauseOnEject",true,"磁带机",()=>"取出时暂停外部音乐");
         Show=Config.Define("lyrics",true,"霓虹悬浮歌词",()=>"显示歌词");
+        CassetteFreeLyrics=Config.Define("cassetteFreeLyrics",false,"霓虹悬浮歌词",()=>"不插磁带也显示",()=>"进入存档后即可显示已连接的歌词；磁带机控制仍需云音乐磁带。");
         TwoLines=Config.Define("twoLines",true,"霓虹悬浮歌词",()=>"双行显示");
         ReducedMotion=Config.Define("reducedMotion",false,"霓虹悬浮歌词",()=>"减少动画");
         Draggable=Config.Define("draggable",true,"霓虹悬浮歌词",()=>"允许拖动歌词");

@@ -31,7 +31,7 @@ string pipeName=Environment.GetEnvironmentVariable("DEEP_SPACE_MUSIC_PIPE") ?? "
 if(pipeName.Length>64 || pipeName.Length==0 || pipeName.Any(c=>!char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))throw new InvalidDataException("无效的本地管道名称");
 using var singleton=new Mutex(true,pipeName=="DeepSpaceMusic.v1"?"Local\\DeepSpaceMusicBridge":"Local\\"+pipeName,out bool created);
 if(!created) {Console.Error.WriteLine("桥接服务已在运行");return;}
-Console.WriteLine("沉浸歌词 MusicBridge 0.2.7 | 本机当前用户命名管道 | Ctrl+C 退出\n本地歌词: "+Path.Combine(root,"Lyrics"));
+Console.WriteLine("沉浸歌词 MusicBridge "+BridgeVersion.Current+" | 本机当前用户命名管道 | Ctrl+C 退出\n本地歌词: "+Path.Combine(root,"Lyrics"));
 Console.WriteLine("请保持本窗口开启；游戏中 F9 / F10 → 连接与工具选择平台。SMTC 与本地桥接是两层连接。");
 using var stop=new CancellationTokenSource();
 Console.CancelKeyPress+=(s,e)=>{e.Cancel=true;stop.Cancel();};
@@ -68,8 +68,27 @@ while(!stop.IsCancellationRequested) {
                     File.WriteAllText(config,JsonSerializer.Serialize(new Request {platform=sessions.Platform,offsetMs=sessions.Offset,autoReconnect=sessions.AutoReconnect,connectionEnabled=false},json));
                     break;
                 case "openClient":
-                    if(req.platform!=sessions.Platform)throw new InvalidDataException("选歌平台与当前连接不一致，请重新连接");
-                    result=req.platform=="local"?sessions.Local.PickFolder():ClientPanel.Open(req.platform);break;
+                    if(!MusicPlatforms.IsSupported(req.platform))throw new InvalidDataException("请先选择音乐来源");
+                    if(req.clientVersion<3 && req.platform!=sessions.Platform)throw new InvalidDataException("选歌平台与当前连接不一致，请重新连接");
+                    if(req.platform=="local") {
+                        if(req.clientVersion>=3) {
+                            if(sessions.Platform!="local")sessions.Disconnect();
+                            sessions.Platform="local";sessions.AutoReconnect=req.autoReconnect;
+                            sessions.Offset=Math.Clamp(req.offsetMs,-10000,10000);sessions.WantConnection=true;
+                            req.connectionEnabled=true;req.offsetMs=sessions.Offset;
+                            File.WriteAllText(config,JsonSerializer.Serialize(req,json));
+                        }
+                        result=sessions.Local.PickFolder();
+                    } else {
+                        using var openTimeout=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                        openTimeout.CancelAfter(1900);
+                        var openToken=openTimeout.Token;
+                        try {result=await Task.Run(()=>ClientPanel.Open(req.platform,openToken),openToken).WaitAsync(openToken);}
+                        catch(OperationCanceledException) when(!timeout.IsCancellationRequested) {
+                            throw new TimeoutException("打开音乐客户端超时，可以手动打开客户端选歌");
+                        }
+                    }
+                    break;
                 case "queue":
                 case "playQueue":
                     throw new InvalidOperationException("游戏内歌单已取消，请双击磁带并点击打开所选音乐客户端选歌");
